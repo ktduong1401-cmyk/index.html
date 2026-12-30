@@ -673,7 +673,15 @@
         const raw = localStorage.getItem(STORAGE_FB_KEY);
         if (raw) return JSON.parse(raw);
       } catch {}
-      return null;
+      return {
+    apiKey: "AIzaSyCx6pteDLLk1l6ICCtWlMBrppvs8XF8REk",
+    authDomain: "chua-online-2ca67.firebaseapp.com",
+    projectId: "chua-online-2ca67",
+    storageBucket: "chua-online-2ca67.firebasestorage.app",
+    messagingSenderId: "638955690691",
+    appId: "1:638955690691:web:1538e99570ac83364d6076",
+    measurementId: "G-EWZFK7LT7Y"
+  };
     }
 
     function clearListeners() {
