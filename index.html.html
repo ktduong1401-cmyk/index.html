@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Chùa Bình An Online</title>
+  <!-- Tải Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Phông chữ Be Vietnam Pro thanh lịch, hỗ trợ tốt tiếng Việt -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Be Vietnam Pro', sans-serif;
+      background-color: #f4ebd9;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    /* Nền giấy dó và hiệu ứng đổ bóng ấm áp */
+    .temple-panel {
+      background: rgba(251, 245, 232, 0.94);
+      border: 1.5px solid #c59b57;
+      box-shadow: 0 8px 28px rgba(74, 42, 24, 0.18);
+      backdrop-filter: blur(6px);
+    }
+    .temple-btn {
+      background: linear-gradient(180deg, #8b3a2b 0%, #6b261a 100%);
+      border: 1.5px solid #d4af37;
+      color: #fdf6e3;
+      box-shadow: 0 4px 10px rgba(74, 42, 24, 0.25);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    }
+    .temple-btn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+    .temple-btn:active {
+      transform: translateY(1px) scale(0.97);
+    }
+    .temple-btn-jade {
+      background: linear-gradient(180deg, #2d6a62 0%, #1e4d47 100%);
+      border: 1.5px solid #d4af37;
+      color: #fdf6e3;
+    }
+    .temple-btn-gold {
+      background: linear-gradient(180deg, #d4a038 0%, #a8761c 100%);
+      border: 1.5px solid #fff2cc;
+      color: #3a1f10;
+    }
+    /* Thanh cuộn tinh gọn */
+    ::-webkit-scrollbar {
+      width: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(197, 155, 87, 0.15);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #c59b57;
+      border-radius: 4px;
+    }
+    @keyframes floatFade {
+      0% { transform: translateY(0) scale(0.95); opacity: 0; }
+      15% { opacity: 1; transform: translateY(-8px) scale(1); }
+      100% { transform: translateY(-48px) scale(1.02); opacity: 0; }
+    }
+    @keyframes shakeTube {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(-14deg); }
+      40% { transform: rotate(14deg); }
+      60% { transform: rotate(-10deg); }
+      80% { transform: rotate(10deg); }
+    }
+    .shake-tube {
+      animation: shakeTube 0.7s ease-in-out infinite;
+    }
+    input, textarea {
+      user-select: text;
+    }
+  </style>
+</head>
+<body class="relative w-full h-full">
+
+  <!-- Màn hình Canvas chính -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Thanh thông tin phía trên (HUD) -->
+  <div id="topHud" class="hidden fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 flex items-start justify-between pointer-events-none">
+    <!-- Thông tin người chơi & Công đức -->
+    <div class="temple-panel rounded-2xl px-3 py-2 flex items-center gap-3 pointer-events-auto">
+      <div id="hudAvatar" class="w-9 h-9 rounded-full border-2 border-[#d4af37] flex items-center justify-center text-white font-bold shadow-inner shrink-0">
+        A
+      </div>
+      <div class="leading-tight">
+        <div id="hudName" class="text-sm font-bold text-[#4a2614] truncate max-w-[120px] sm:max-w-[180px]">Pháp danh</div>
+        <div class="text-xs font-semibold text-[#8b5a14] flex items-center gap-1">
+          <span>🪷 Công đức:</span>
+          <span id="hudMerit" class="text-[#6b261a] font-bold">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Nút điều khiển bên phải -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <div class="temple-panel rounded-full px-2.5 py-1.5 text-xs font-semibold text-[#2d6a62] flex items-center gap-1">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span id="onlineCount">1</span>
+      </div>
+      <!-- Bộ điều khiển nhạc nền Bát Nhã Diệu Tâm (YouTube / MP3 / Web Audio) -->
+      <div class="temple-panel rounded-full px-2.5 py-1 flex items-center gap-1.5">
+        <button id="btnBgmToggle" class="text-xs font-semibold text-[#5c2c16] hover:text-[#8b3a2b] whitespace-nowrap active:scale-95 transition" title="Bật/Tắt nhạc nền Bát Nhã Diệu Tâm">
+          🎵 <span id="bgmStatusLabel">Nhạc: Bật</span>
+        </button>
+        <span id="bgmSharedBadge" class="hidden sm:inline-block text-[10px] font-semibold text-[#2d6a62] bg-[#e6f2f0] px-1.5 py-0.5 rounded-full" title="Nhạc nền đang đồng bộ chung">Chung</span>
+        <input id="bgmVolume" type="range" min="0" max="100" value="50" class="w-14 sm:w-16 accent-[#8b3a2b] cursor-pointer" title="Âm lượng nhạc nền" />
+        <span id="bgmVolumeLabel" class="text-[10px] font-bold text-[#6b261a] w-7 text-right">50%</span>
+        <label for="bgmFileInput" class="cursor-pointer text-xs hover:scale-110 transition" title="Chọn file nhạc MP3 cá nhân (dự phòng)">📂</label>
+        <input id="bgmFileInput" type="file" accept="audio/*" class="hidden" />
+      </div>
+      <button id="btnLeaderboard" class="temple-panel rounded-full px-3 py-1.5 text-xs font-semibold text-[#5c2c16] hover:bg-[#f3e4c3] active:scale-95 transition">
+        🏆 <span class="hidden sm:inline">Bảng công đức</span>
+      </button>
+      <button id="btnAudio" class="temple-panel rounded-full w-9 h-9 flex items-center justify-center text-sm hover:bg-[#f3e4c3] active:scale-95 transition" title="Bật/Tắt âm thanh hiệu ứng (mõ, chuông)">
+        🔊
+      </button>
+    </div>
+  </div>
+
+  <!-- Trình phát YouTube ẩn (góc dưới phải, kích thước nhỏ theo chính sách YouTube API) -->
+  <div id="ytPlayerWrapper" class="fixed bottom-1 right-1 w-[1px] h-[1px] opacity-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
+    <div id="ytPlayer"></div>
+  </div>
+
+  <!-- Thẻ audio dự phòng cho file MP3 cá nhân -->
+  <audio id="localBgmAudio" loop class="hidden"></audio>
+
+  <!-- Thông báo nổi (Toast) -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 temple-panel rounded-full px-4 py-2 text-xs font-semibold text-[#5c2c16] shadow-lg pointer-events-none whitespace-nowrap">
+    Thông báo
+  </div>
+
+  <!-- Khung Chat nhanh bên trái dưới (có thể thu gọn) -->
+  <div id="chatContainer" class="hidden fixed left-2 sm:left-3 bottom-20 sm:bottom-24 z-20 flex flex-col items-start pointer-events-none">
+    <div id="chatBox" class="temple-panel rounded-2xl w-64 sm:w-72 overflow-hidden flex flex-col pointer-events-auto transition-all duration-200">
+      <div class="px-3 py-1.5 bg-[#e9d8b5] border-b border-[#c59b57]/50 flex items-center justify-between cursor-pointer" id="chatHeader">
+        <span class="text-xs font-bold text-[#5c2c16]">💬 Trò chuyện sân chùa</span>
+        <span id="chatToggleIcon" class="text-xs font-bold text-[#5c2c16]">—</span>
+      </div>
+      <div id="chatBody" class="flex flex-col">
+        <div id="chatMessages" class="h-32 sm:h-36 overflow-y-auto p-2 space-y-1.5 text-xs">
+          <div class="text-center text-[#8b6b43] italic">Chào mừng bạn đến với Chùa Bình An 🙏</div>
+        </div>
+        <form id="chatForm" class="p-1.5 border-t border-[#c59b57]/40 flex gap-1.5 bg-[#fbf5e8]">
+          <input id="chatInput" type="text" maxlength="60" placeholder="Gửi lời chúc bình an..." class="flex-1 text-xs px-2.5 py-1.5 rounded-full border border-[#c59b57]/70 bg-white/90 text-[#4a2614] focus:outline-none focus:border-[#8b3a2b]" />
+          <button type="submit" class="temple-btn text-xs px-3 py-1.5 rounded-full font-semibold shrink-0">Gửi</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thanh nút hành động tương tác phía dưới -->
+  <div id="actionBar" class="hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 sm:gap-2.5 px-2 max-w-full overflow-x-auto pointer-events-auto">
+    <button id="btnMokugyo" class="temple-btn rounded-2xl px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap">
+      <span>🪵</span><span>Gõ mõ</span>
+    </button>
+    <button id="btnIncense" class="temple-btn-gold rounded-2xl px-3 sm:px-4 py-2 text-xs sm:text-sm font-bold flex items-center gap-1.5 whitespace-nowrap">
+      <span>🔥</span><span>Thắp hương</span>
+    </button>
+    <button id="btnFortune" class="temple-btn-jade rounded-2xl px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap">
+      <span>🎋</span><span>Xin xăm</span>
+    </button>
+    <button id="btnWish" class="temple-btn rounded-2xl px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold flex items-center gap-1.5 whitespace-nowrap">
+      <span>🏮</span><span>Thả đèn / Điều ước</span>
+    </button>
+  </div>
+
+  <!-- Modal Đăng nhập nhanh khi vào chùa -->
+  <div id="loginModal" class="fixed inset-0 z-40 bg-[#3a1f10]/55 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="temple-panel rounded-3xl w-full max-w-sm p-6 text-center relative overflow-hidden">
+      <div class="text-3xl mb-1">🛕</div>
+      <h1 class="text-2xl font-bold text-[#6b261a] tracking-tight">Chùa Bình An Online</h1>
+      <p class="text-xs text-[#7a5433] mt-1 mb-5">Tìm chút thanh tịnh, gửi gắm điều ước và kết nối bình an cùng mọi người</p>
+
+      <div class="text-left space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-[#5c2c16] mb-1.5">Pháp danh / Tên của bạn</label>
+          <div class="flex gap-2">
+            <input id="inputName" type="text" maxlength="16" placeholder="Ví dụ: An Nhiên" class="flex-1 px-3 py-2.5 rounded-xl border border-[#c59b57] bg-white text-sm text-[#4a2614] focus:outline-none focus:ring-2 focus:ring-[#c59b57]" />
+            <button id="btnRandomName" type="button" class="px-3 py-2 rounded-xl border border-[#c59b57] bg-[#efe1c1] hover:bg-[#e5d2a7] text-xs font-semibold text-[#5c2c16] transition">
+              🎲 Ngẫu nhiên
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-[#5c2c16] mb-1.5">Chọn màu áo</label>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" data-robe="blue" class="robe-choice border-2 border-[#2d6a62] bg-[#e0f0ee] rounded-2xl p-2.5 flex items-center justify-center gap-2 transition">
+              <span class="w-5 h-5 rounded-full bg-[#5b7f95] border border-white shadow"></span>
+              <span class="text-xs font-bold text-[#2b4a5e]">Áo lam</span>
+            </button>
+            <button type="button" data-robe="brown" class="robe-choice border-2 border-transparent bg-[#efe4d4] rounded-2xl p-2.5 flex items-center justify-center gap-2 transition">
+              <span class="w-5 h-5 rounded-full bg-[#7c5333] border border-white shadow"></span>
+              <span class="text-xs font-bold text-[#5a3920]">Áo nâu</span>
+            </button>
+          </div>
+        </div>
+
+        <button id="btnEnterTemple" class="temple-btn w-full py-3 rounded-2xl text-sm font-bold tracking-wide mt-2">
+          Bước vào sân chùa 🙏
+        </button>
+      </div>
+      <div class="text-[11px] text-[#8b6b43] mt-4">Chạm/click mặt đất hoặc dùng phím mũi tên / WASD để di chuyển</div>
+    </div>
+  </div>
+
+  <!-- Modal Xin Xăm / Gieo Quẻ -->
+  <div id="fortuneModal" class="hidden fixed inset-0 z-40 bg-[#2a150b]/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="temple-panel rounded-3xl w-full max-w-sm p-6 text-center">
+      <h2 class="text-lg font-bold text-[#6b261a]">🎋 Xin Xăm Đầu Năm</h2>
+      <p class="text-xs text-[#7a5433] mt-1 mb-4">Tĩnh tâm nghĩ về điều bạn mong cầu rồi lắc ống xăm</p>
+
+      <div id="fortuneShaking" class="py-4">
+        <div id="tubeIcon" class="text-6xl inline-block">🥢</div>
+        <div id="fortuneHint" class="text-xs text-[#6b4423] mt-3">Ấn nút bên dưới để lắc ống xăm</div>
+        <button id="btnDoShake" class="temple-btn-jade mt-4 px-6 py-2.5 rounded-2xl text-sm font-bold">
+          Lắc ống xăm
+        </button>
+      </div>
+
+      <div id="fortuneResult" class="hidden text-left bg-[#fff9ec] border border-[#d4af37] rounded-2xl p-4 mt-2">
+        <div class="text-center border-b border-[#d4af37]/40 pb-2 mb-2">
+          <div id="fortuneRank" class="text-lg font-bold text-[#8b3a2b]">Đại Cát</div>
+          <div id="fortuneTitle" class="text-xs font-semibold text-[#2d6a62]">Quẻ số 1: Xuân Về Hoa Nở</div>
+        </div>
+        <p id="fortunePoem" class="text-xs italic text-[#5c2c16] text-center leading-relaxed mb-2"></p>
+        <p id="fortuneMeaning" class="text-xs text-[#4a2614] leading-relaxed"></p>
+      </div>
+
+      <button id="btnCloseFortune" class="mt-4 text-xs font-semibold text-[#7a5433] hover:text-[#4a2614] underline">
+        Đóng lại
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal Thả Đèn Hoa Đăng / Treo Điều Ước -->
+  <div id="wishModal" class="hidden fixed inset-0 z-40 bg-[#2a150b]/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="temple-panel rounded-3xl w-full max-w-sm p-6 text-center">
+      <h2 class="text-lg font-bold text-[#6b261a]">🏮 Gửi Gắm Điều Ước</h2>
+      <p class="text-xs text-[#7a5433] mt-1 mb-4">Điều ước của bạn sẽ hiện lên để mọi người trong chùa cùng thấy</p>
+
+      <div class="grid grid-cols-2 gap-2 mb-3">
+        <button type="button" data-wishtype="lantern" class="wish-type-btn border-2 border-[#d4af37] bg-[#fff2cc] rounded-xl py-2 text-xs font-bold text-[#6b261a]">
+          🪷 Thả hoa đăng
+        </button>
+        <button type="button" data-wishtype="ribbon" class="wish-type-btn border-2 border-transparent bg-[#f4e4d6] rounded-xl py-2 text-xs font-bold text-[#6b261a]">
+          🎀 Treo cây Bồ Đề
+        </button>
+      </div>
+
+      <textarea id="wishInput" rows="3" maxlength="80" placeholder="Viết lời chúc bình an, sức khỏe, may mắn..." class="w-full p-3 rounded-2xl border border-[#c59b57] bg-white text-xs text-[#4a2614] focus:outline-none focus:ring-2 focus:ring-[#c59b57] resize-none"></textarea>
+
+      <div class="flex gap-2 mt-4">
+        <button id="btnCancelWish" class="flex-1 py-2.5 rounded-2xl border border-[#c59b57] text-xs font-semibold text-[#5c2c16] hover:bg-[#f0e2c3]">
+          Hủy
+        </button>
+        <button id="btnSubmitWish" class="flex-1 temple-btn py-2.5 rounded-2xl text-xs font-bold">
+          Gửi điều ước (+3)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Bảng Công Đức -->
+  <div id="leaderboardModal" class="hidden fixed inset-0 z-40 bg-[#2a150b]/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="temple-panel rounded-3xl w-full max-w-sm p-5">
+      <div class="flex items-center justify-between border-b border-[#c59b57]/40 pb-2 mb-3">
+        <h2 class="text-base font-bold text-[#6b261a]">🏆 Bảng Công Đức</h2>
+        <button id="btnCloseLeaderboard" class="text-sm font-bold text-[#7a5433] hover:text-[#4a2614] px-2">✕</button>
+      </div>
+      <div id="leaderboardList" class="space-y-2 max-h-64 overflow-y-auto pr-1 text-xs">
+        <div class="text-center text-[#8b6b43] py-4">Đang tải danh sách...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Xem nhanh điều ước khi click vào hoa đăng / thẻ đỏ -->
+  <div id="wishPopup" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-30 temple-panel rounded-2xl px-4 py-3 max-w-xs text-center shadow-xl">
+    <div id="wishPopupHeader" class="text-[11px] font-bold text-[#8b3a2b] mb-1">Điều ước của...</div>
+    <div id="wishPopupText" class="text-xs text-[#4a2614] italic"></div>
+    <button id="btnCloseWishPopup" class="mt-2 text-[10px] font-semibold text-[#7a5433] underline">Đóng</button>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, doc, setDoc, addDoc, updateDoc,
+      collection, onSnapshot, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. CẤU HÌNH HỆ THỐNG & DỮ LIỆU MẪU
+    // =========================================================================
+    const WORLD_WIDTH = 1200;
+    const WORLD_HEIGHT = 760;
+
+    // Khu vực chính trong sân chùa
+    const AREAS = {
+      hall: { x: 600, y: 165, incenseX: 600, incenseY: 235 }, // Chánh điện & Lư hương
+      pond: { x: 250, y: 560, rx: 195, ry: 110 },             // Hồ hoa đăng góc dưới trái
+      tree: { x: 960, y: 545, r: 120 }                        // Cây Bồ Đề góc dưới phải
+    };
+
+    const RANDOM_NAMES = [
+      "An Nhiên", "Tâm An", "Minh Tâm", "Diệu Hạnh", "Thanh Tịnh",
+      "Huệ Nghiêm", "Phúc Lộc", "Bình Minh", "Từ Bi", "Vô Ưu",
+      "Chân Nguyên", "Tĩnh Lặng", "Hòa Ái", "Thiện Đức", "Mộc Lan"
+    ];
+
+    const FORTUNES = [
+      {
+        rank: "Đại Cát",
+        title: "Quẻ số 1: Xuân Về Hoa Nở",
+        poem: "Đông qua xuân tới nắng chan hòa,\nMầm thiện đâm chồi nở ngát hoa.\nTâm sáng vững vàng đường rộng mở,\nBình an phước lộc đến đầy nhà.",
+        meaning: "Mọi việc hanh thông, quý nhân phù trợ. Giữ tâm khiêm nhường và lòng biết ơn thì phúc đức càng thêm bền lâu."
+      },
+      {
+        rank: "Thượng Cát",
+        title: "Quẻ số 8: Trăng Sáng Hồ Thu",
+        poem: "Mặt hồ phẳng lặng bóng trăng soi,\nPhiền muộn tan theo gió cuốn trôi.\nKiên nhẫn một lòng gieo hạt tốt,\nNgày mai gặt hái quả ngọt rồi.",
+        meaning: "Thời vận đang lên, thích hợp để học hỏi, mở mang công việc và chăm lo cho gia đình."
+      },
+      {
+        rank: "Trung Cát",
+        title: "Quẻ số 15: Gió Nhẹ Rừng Trúc",
+        poem: "Trúc xanh đứng vững giữa phong ba,\nTâm tĩnh thì yên mọi chuyện qua.\nChớ vội nóng lòng cầu quá sức,\nBình thường là đạo giữ thân ta.",
+        meaning: "Công việc tiến triển ổn định. Nên chậm rãi, cẩn trọng trong lời nói và giữ gìn sức khỏe."
+      },
+      {
+        rank: "Thượng Cát",
+        title: "Quẻ số 22: Sen Nở Giữa Đầm",
+        poem: "Gần bùn chẳng nhiễm mùi tanh hôi,\nSen trắng vươn cao tỏa ngát đời.\nGiữ vững niềm tin nơi chính mình,\nTin vui sớm đến nở nụ cười.",
+        meaning: "Khó khăn trước mắt sắp qua đi, một cơ hội tốt đẹp sẽ xuất hiện bất ngờ trong thời gian tới."
+      },
+      {
+        rank: "Đại Cát",
+        title: "Quẻ số 36: Chuông Chùa Ngân Vang",
+        poem: "Tiếng chuông thức tỉnh mộng trần gian,\nTâm an vạn sự đều bình an.\nGia đạo hòa thuận người kính mến,\nCông danh sự nghiệp rạng vinh quang.",
+        meaning: "Một quẻ rất lành về gia đạo và sức khỏe. Hãy chia sẻ niềm vui và giúp đỡ người xung quanh."
+      },
+      {
+        rank: "Trung Cát",
+        title: "Quẻ số 44: Mưa Thuận Gió Hòa",
+        poem: "Mưa rơi thấm đất cỏ cây xanh,\nViệc cũ buông đi đón vận lành.\nTích đức hành thiện từng chút một,\nPhúc dày rồi sẽ đến thật nhanh.",
+        meaning: "Mọi sự cần sự kiên trì. Đây là thời điểm tốt để nghỉ ngơi, nạp lại năng lượng và buông bỏ âu lo."
+      }
+    ];
+
+    // Trạng thái người chơi
+    const state = {
+      joined: false,
+      userId: null,
+      name: "",
+      robe: "blue",
+      x: 600,
+      y: 430,
+      targetX: 600,
+      targetY: 430,
+      facing: 1,
+      merit: 0,
+      soundOn: true,
+      bgmOn: true,
+      bgmVolume: 50, // Âm lượng nhạc nền mặc định 50% (thang 0-100)
+      wishType: "lantern",
+      lastChat: "",
+      lastChatAt: 0,
+      keys: {}
+    };
+
+    // Biến trạng thái runtime trong sân chùa
+    const otherPlayers = new Map();
+    const wishes = [];
+    const smokeParticles = [];
+    const floatingTexts = [];
+    let incensedAt = 0;
+    let lastPlayerSyncAt = 0;
+
+    async function syncPlayerState(force = false) {
+      if (!db || !user || !state.joined) return;
+      const now = Date.now();
+      if (!force && now - lastPlayerSyncAt < 350) return;
+      lastPlayerSyncAt = now;
+      try {
+        await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'players', state.userId), {
+          name: state.name,
+          robe: state.robe,
+          x: Math.round(state.x),
+          y: Math.round(state.y),
+          merit: state.merit,
+          lastChat: state.lastChat,
+          lastChatAt: state.lastChatAt,
+          updatedAt: now
+        }, { merge: true });
+      } catch (err) {
+        console.warn('Không thể đồng bộ vị trí người chơi:', err);
+      }
+    }
+
+    // Trạng thái nhạc nền chung trong sân chùa (đồng bộ qua Firestore)
+    const sharedBgmState = {
+      trackTitle: 'Bát Nhã Diệu Tâm',
+      mode: 'youtube',
+      videoId: 'yO5xkFovXMY',
+      playing: true,
+      startedAt: Date.now(),
+      updatedBy: null
+    };
+
+    // Firebase
+    let db = null;
+    let auth = null;
+    let user = null;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+    // =========================================================================
+    // 2. HỆ THỐNG ÂM THANH NHẸ NHÀNG (Web Audio API)
+    // =========================================================================
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    // Tiếng mõ gỗ trầm ấm
+    function playMokugyoSound() {
+      if (!state.soundOn) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.09);
+      gain.gain.setValueAtTime(0.32, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    }
+
+    // Tiếng chuông chùa ngân nhẹ (khi thắp hương / thả đèn / xin xăm)
+    function playBellSound(freq = 528, duration = 1.6) {
+      if (!state.soundOn) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc2.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc2.frequency.setValueAtTime(freq * 2.01, now);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      osc2.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc2.start(now);
+      osc.stop(now + duration);
+      osc2.stop(now + duration);
+    }
+
+    // =========================================================================
+    // 2B. NHẠC NỀN "BÁT NHÃ DIỆU TÂM" (YouTube IFrame API + Fallback Web Audio & MP3)
+    // =========================================================================
+    const YT_VIDEO_ID = 'yO5xkFovXMY';
+    let ytPlayer = null;
+    let ytReady = false;
+    let webAudioTimer = null;
+    let webAudioStep = 0;
+    const localBgmAudio = document.getElementById('localBgmAudio');
+
+    // Giai điệu ngũ cung Á Đông nhẹ nhàng làm fallback nếu trình duyệt chặn YouTube
+    const ZEN_MELODY = [261.63, 293.66, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66];
+    // Đồng bộ chế độ phát mặc định
+    state.bgmMode = 'youtube';
+
+    // Tự động chuyển sang nhạc thiền Web Audio khi không dùng MP3 cá nhân hoặc YouTube
+    function startWebAudioFallback() {
+      stopWebAudioFallback();
+      if (!state.bgmOn) return;
+      state.bgmMode = 'webaudio';
+      webAudioTimer = setInterval(() => {
+        if (!state.bgmOn || state.bgmMode !== 'webaudio') return;
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const freq = ZEN_MELODY[webAudioStep % ZEN_MELODY.length];
+        webAudioStep++;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const oscHarmonic = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        oscHarmonic.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        oscHarmonic.frequency.setValueAtTime(freq * 2, now);
+        const vol = Math.max(0.001, (state.bgmVolume / 100) * 0.14);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.35);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
+        osc.connect(gain);
+        oscHarmonic.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        oscHarmonic.start(now);
+        osc.stop(now + 2.9);
+        oscHarmonic.stop(now + 2.9);
+      }, 2400);
+    }
+
+    function stopWebAudioFallback() {
+      if (webAudioTimer) {
+        clearInterval(webAudioTimer);
+        webAudioTimer = null;
+      }
+    }
+
+    function loadYouTubeAPI() {
+      if (window.YT && window.YT.Player) {
+        createYouTubePlayer();
+        return;
+      }
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      tag.onerror = () => {
+        console.warn('Không tải được YouTube IFrame API, chuyển sang nhạc thiền Web Audio.');
+        if (state.joined && state.bgmOn && state.bgmMode === 'youtube') {
+          startWebAudioFallback();
+        }
+      };
+      const firstScriptTag = document.getElementsByTagName('script')[0];
+      firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+    }
+
+    window.onYouTubeIframeAPIReady = function () {
+      createYouTubePlayer();
+    };
+
+    function createYouTubePlayer() {
+      try {
+        ytPlayer = new YT.Player('ytPlayer', {
+          width: '1',
+          height: '1',
+          videoId: YT_VIDEO_ID,
+          playerVars: {
+            autoplay: 0,
+            controls: 0,
+            loop: 1,
+            playlist: YT_VIDEO_ID,
+            rel: 0,
+            modestbranding: 1,
+            playsinline: 1
+          },
+          events: {
+            onReady: (event) => {
+              ytReady = true;
+              event.target.setVolume(state.bgmVolume);
+              if (state.joined && state.bgmOn && state.bgmMode === 'youtube') {
+                try {
+                  event.target.playVideo();
+                } catch (err) {
+                  startWebAudioFallback();
+                }
+              }
+            },
+            onError: () => {
+              console.warn('Video YouTube không phát được, tự động chuyển sang nhạc thiền Web Audio.');
+              if (state.joined && state.bgmOn && state.bgmMode === 'youtube') {
+                showToast('Đang phát nhạc thiền dự phòng 🎵');
+                startWebAudioFallback();
+              }
+            }
+          }
+        });
+      } catch (err) {
+        console.warn('Lỗi khởi tạo YouTube Player:', err);
+      }
+    }
+
+    function playBgm() {
+      state.bgmOn = true;
+      updateBgmUI();
+      getAudioCtx();
+      const elapsedSec = Math.max(0, (Date.now() - (sharedBgmState.startedAt || Date.now())) / 1000);
+      if (state.bgmMode === 'mp3' && localBgmAudio.src) {
+        localBgmAudio.volume = state.bgmVolume / 100;
+        if (localBgmAudio.duration && isFinite(localBgmAudio.duration)) {
+          localBgmAudio.currentTime = elapsedSec % localBgmAudio.duration;
+        }
+        localBgmAudio.play().catch(() => startWebAudioFallback());
+        stopWebAudioFallback();
+        if (ytReady && ytPlayer) ytPlayer.pauseVideo();
+      } else if (state.bgmMode === 'youtube' && ytReady && ytPlayer) {
+        stopWebAudioFallback();
+        localBgmAudio.pause();
+        ytPlayer.setVolume(state.bgmVolume);
+        try {
+          if (typeof ytPlayer.seekTo === 'function') {
+            ytPlayer.seekTo(elapsedSec % 2003, true);
+          }
+          ytPlayer.playVideo();
+        } catch (err) {
+          startWebAudioFallback();
+        }
+      } else {
+        startWebAudioFallback();
+      }
+    }
+
+    function pauseBgm() {
+      state.bgmOn = false;
+      updateBgmUI();
+      if (ytReady && ytPlayer) {
+        try { ytPlayer.pauseVideo(); } catch (e) {}
+      }
+      localBgmAudio.pause();
+      stopWebAudioFallback();
+    }
+
+    function setBgmVolume(vol) {
+      state.bgmVolume = Math.max(0, Math.min(100, Number(vol) || 0));
+      if (ytReady && ytPlayer && typeof ytPlayer.setVolume === 'function') {
+        ytPlayer.setVolume(state.bgmVolume);
+      }
+      localBgmAudio.volume = state.bgmVolume / 100;
+    }
+
+    function updateBgmUI() {
+      const label = document.getElementById('bgmStatusLabel');
+      if (label) label.textContent = state.bgmOn ? 'Nhạc: Bật' : 'Nhạc: Tắt';
+    }
+
+    // =========================================================================
+    // 3. KHỞI TẠO FIREBASE & ĐỒNG BỘ REAL-TIME
+    // =========================================================================
+    async function initFirebase() {
+      try {
+        if (typeof __firebase_config === 'undefined') return false;
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        user = auth.currentUser;
+        state.userId = user ? user.uid : 'local-' + Math.random().toString(36).slice(2, 8);
+        return true;
+      } catch (err) {
+        console.warn("Chế độ chơi ngoại tuyến (Firebase chưa sẵn sàng):", err);
+        state.userId = 'local-' + Math.random().toString(36).slice(2, 8);
+        return false;
+      }
+    }
+
+    function startRealtimeListeners() {
+      if (!db || !user) return;
+
+      // 1. Lắng nghe người chơi trong sân chùa
+      const playersRef = collection(db, 'artifacts', appId, 'public', 'data', 'players');
+      onSnapshot(playersRef, (snapshot) => {
+        const now = Date.now();
+        otherPlayers.clear();
+        const leaderboard = [];
+
+        snapshot.forEach((d) => {
+          const data = d.data();
+          leaderboard.push({ id: d.id, name: data.name || "Khách", merit: data.merit || 0, robe: data.robe || "blue" });
+          if (d.id !== state.userId) {
+            // Chỉ hiển thị người hoạt động trong 5 phút gần đây
+            if (!data.updatedAt || (now - data.updatedAt) < 5 * 60 * 1000) {
+              otherPlayers.set(d.id, data);
+            }
+          }
+        });
+
+        // Cập nhật số người online
+        const onlineCountEl = document.getElementById('onlineCount');
+        if (onlineCountEl) onlineCountEl.textContent = String(otherPlayers.size + 1);
+
+        // Cập nhật bảng công đức
+        renderLeaderboard(leaderboard);
+      }, (err) => console.error("Lỗi đồng bộ người chơi:", err));
+
+      // 2. Lắng nghe điều ước (đèn hoa đăng & thẻ treo cây Bồ Đề)
+      const wishesRef = collection(db, 'artifacts', appId, 'public', 'data', 'wishes');
+      onSnapshot(wishesRef, (snapshot) => {
+        wishes.length = 0;
+        snapshot.forEach((d) => {
+          wishes.push({ id: d.id, ...d.data() });
+        });
+        // Giữ tối đa 40 điều ước mới nhất để sân chùa gọn đẹp
+        wishes.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        if (wishes.length > 40) wishes.length = 40;
+      }, (err) => console.error("Lỗi đồng bộ điều ước:", err));
+
+      // 3. Lắng nghe tin nhắn chat
+      const chatsRef = collection(db, 'artifacts', appId, 'public', 'data', 'chats');
+      onSnapshot(chatsRef, (snapshot) => {
+        const list = [];
+        snapshot.forEach((d) => list.push({ id: d.id, ...d.data() }));
+        list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        const recent = list.slice(-25);
+        renderChatMessages(recent);
+      }, (err) => console.error("Lỗi đồng bộ chat:", err));
+
+      // 4. Lắng nghe cấu hình nhạc nền chung cho toàn bộ người đăng nhập
+      const sharedBgmDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'roomState', 'sharedBgm');
+      onSnapshot(sharedBgmDocRef, (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        const prevStartedAt = sharedBgmState.startedAt;
+        sharedBgmState.trackTitle = data.trackTitle || 'Bát Nhã Diệu Tâm';
+        sharedBgmState.mode = data.mode || 'youtube';
+        sharedBgmState.videoId = data.videoId || YT_VIDEO_ID;
+        sharedBgmState.playing = data.playing !== false;
+        sharedBgmState.startedAt = data.startedAt || Date.now();
+        sharedBgmState.updatedBy = data.updatedBy || null;
+
+        const badge = document.getElementById('bgmSharedBadge');
+        if (badge) {
+          badge.title = `Nhạc chung: ${sharedBgmState.trackTitle}${sharedBgmState.updatedBy ? ` (bởi ${sharedBgmState.updatedBy})` : ''}`;
+        }
+
+        if (!state.joined) return;
+        if (sharedBgmState.playing === false) {
+          pauseBgm();
+        } else if (state.bgmOn && prevStartedAt !== sharedBgmState.startedAt) {
+          playBgm();
+        }
+      }, (err) => console.warn("Lỗi đồng bộ nhạc nền chung:", err));
+    }
+
+    async function publishSharedBgmState(patch = {}) {
+      if (!db || !user || !state.joined) return;
+      try {
+        const sharedBgmDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'roomState', 'sharedBgm');
+        await setDoc(sharedBgmDocRef, {
+          trackTitle: patch.trackTitle ?? sharedBgmState.trackTitle,
+          mode: patch.mode ?? sharedBgmState.mode,
+          videoId: patch.videoId ?? sharedBgmState.videoId,
+          playing: patch.playing ?? state.bgmOn,
+          startedAt: patch.startedAt ?? sharedBgmState.startedAt,
+          updatedBy: state.name,
+          updatedAt: Date.now()
+        }, { merge: true });
+      } catch (err) {
+        console.warn("Không thể cập nhật nhạc nền chung:", err);
+      }
+    }
+
+    // =========================================================================
+    // 4. GIAO DIỆN & TƯƠNG TÁC
+    // =========================================================================
+    const toastEl = document.getElementById('toast');
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2600);
+    }
+
+    function addMerit(amount, labelText, x = state.x, y = state.y - 36) {
+      state.merit += amount;
+      document.getElementById('hudMerit').textContent = state.merit;
+      floatingTexts.push({
+        text: labelText || `+${amount} Công đức`,
+        x, y,
+        alpha: 1,
+        vy: -1.1
+      });
+      syncPlayerState(true);
+    }
+
+    function renderLeaderboard(list) {
+      const container = document.getElementById('leaderboardList');
+      if (!container) return;
+      list.sort((a, b) => (b.merit || 0) - (a.merit || 0));
+      if (list.length === 0) {
+        container.innerHTML = `<div class="text-center text-[#8b6b43] py-4">Chưa có dữ liệu</div>`;
+        return;
+      }
+      container.innerHTML = list.slice(0, 15).map((p, idx) => {
+        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}.`;
+        const isMe = p.id === state.userId;
+        return `
+          <div class="flex items-center justify-between px-3 py-2 rounded-xl ${isMe ? 'bg-[#efe0bb] border border-[#c59b57]' : 'bg-[#fff9ec]'}">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="font-bold w-6 text-center">${medal}</span>
+              <span class="w-3 h-3 rounded-full shrink-0" style="background:${p.robe === 'brown' ? '#7c5333' : '#5b7f95'}"></span>
+              <span class="font-semibold text-[#4a2614] truncate">${escapeHtml(p.name)}</span>
+            </div>
+            <span class="font-bold text-[#8b3a2b] shrink-0">🪷 ${p.merit || 0}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderChatMessages(list) {
+      const el = document.getElementById('chatMessages');
+      if (!el) return;
+      const html = list.map(m => `
+        <div class="leading-snug break-words">
+          <span class="font-bold" style="color:${m.robe === 'brown' ? '#7c5333' : '#2d6a62'}">${escapeHtml(m.name)}:</span>
+          <span class="text-[#4a2614]">${escapeHtml(m.text)}</span>
+        </div>
+      `).join('');
+      el.innerHTML = html || `<div class="text-center text-[#8b6b43] italic">Hãy gửi lời chúc đầu tiên 🙏</div>`;
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
+    }
+
+    // Xử lý sự kiện đăng nhập
+    document.getElementById('inputName').value = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
+    document.getElementById('btnRandomName').addEventListener('click', () => {
+      document.getElementById('inputName').value = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
+    });
+
+    document.querySelectorAll('.robe-choice').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.robe = btn.dataset.robe;
+        document.querySelectorAll('.robe-choice').forEach(b => {
+          b.classList.remove('border-[#2d6a62]', 'border-[#7c5333]');
+          b.classList.add('border-transparent');
+        });
+        btn.classList.remove('border-transparent');
+        btn.classList.add(state.robe === 'blue' ? 'border-[#2d6a62]' : 'border-[#7c5333]');
+      });
+    });
+
+    document.getElementById('btnEnterTemple').addEventListener('click', async () => {
+      const rawName = document.getElementById('inputName').value.trim();
+      state.name = rawName || "Khách Hành Hương";
+      state.joined = true;
+
+      // Cập nhật HUD
+      document.getElementById('hudName').textContent = state.name;
+      const hudAvatar = document.getElementById('hudAvatar');
+      hudAvatar.textContent = state.name.charAt(0).toUpperCase();
+      hudAvatar.style.background = state.robe === 'brown' ? '#7c5333' : '#5b7f95';
+
+      document.getElementById('loginModal').classList.add('hidden');
+      document.getElementById('topHud').classList.remove('hidden');
+      document.getElementById('chatContainer').classList.remove('hidden');
+      document.getElementById('actionBar').classList.remove('hidden');
+
+      playBellSound(432, 1.8);
+      if (state.bgmOn) playBgm();
+      showToast(`Nam mô A Di Đà Phật, chào mừng ${state.name} 🙏`);
+
+      await syncPlayerState(true);
+      startRealtimeListeners();
+      await publishSharedBgmState({ playing: state.bgmOn, startedAt: sharedBgmState.startedAt });
+    });
+
+    // Bật / tắt nhạc nền Bát Nhã Diệu Tâm
+    document.getElementById('btnBgmToggle').addEventListener('click', () => {
+      if (state.bgmOn) {
+        pauseBgm();
+        publishSharedBgmState({ playing: false });
+        showToast('Đã tắt nhạc nền');
+      } else {
+        sharedBgmState.startedAt = Date.now();
+        playBgm();
+        publishSharedBgmState({ playing: true, startedAt: sharedBgmState.startedAt });
+        showToast('Đã bật nhạc nền chung 🎵');
+      }
+    });
+
+    // Thanh trượt điều chỉnh âm lượng nhạc nền
+    const bgmVolumeInput = document.getElementById('bgmVolume');
+    const bgmVolumeLabel = document.getElementById('bgmVolumeLabel');
+    if (bgmVolumeInput) {
+      bgmVolumeInput.addEventListener('input', (e) => {
+        const vol = Number(e.target.value);
+        setBgmVolume(vol);
+        if (bgmVolumeLabel) bgmVolumeLabel.textContent = `${vol}%`;
+      });
+    }
+
+    // Chọn file MP3 cá nhân làm nhạc nền (tự động phát lặp lại)
+    const bgmFileInput = document.getElementById('bgmFileInput');
+    if (bgmFileInput) {
+      bgmFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        localBgmAudio.src = url;
+        localBgmAudio.loop = true;
+        localBgmAudio.volume = state.bgmVolume / 100;
+        state.bgmMode = 'mp3';
+        sharedBgmState.startedAt = Date.now();
+        playBgm();
+        publishSharedBgmState({
+          trackTitle: file.name,
+          mode: 'mp3-local-notice',
+          playing: true,
+          startedAt: sharedBgmState.startedAt
+        });
+        showToast(`Đang phát lặp lại (máy bạn): ${file.name} 🎵`);
+      });
+    }
+
+    // Bảng công đức & âm thanh hiệu ứng
+    document.getElementById('btnLeaderboard').addEventListener('click', () => {
+      document.getElementById('leaderboardModal').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseLeaderboard').addEventListener('click', () => {
+      document.getElementById('leaderboardModal').classList.add('hidden');
+    });
+    document.getElementById('btnAudio').addEventListener('click', () => {
+      state.soundOn = !state.soundOn;
+      document.getElementById('btnAudio').textContent = state.soundOn ? '🔊' : '🔇';
+      showToast(state.soundOn ? 'Đã bật tiếng mõ & chuông' : 'Đã tắt tiếng mõ & chuông');
+    });
+
+    // Thu gọn / mở rộng khung chat
+    let chatOpen = true;
+    document.getElementById('chatHeader').addEventListener('click', () => {
+      chatOpen = !chatOpen;
+      document.getElementById('chatBody').classList.toggle('hidden', !chatOpen);
+      document.getElementById('chatToggleIcon').textContent = chatOpen ? '—' : '+';
+    });
+
+    document.getElementById('chatForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      state.lastChat = text;
+      state.lastChatAt = Date.now();
+      syncPlayerState(true);
+      if (db && user) {
+        try {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'chats'), {
+            name: state.name,
+            robe: state.robe,
+            text,
+            createdAt: Date.now()
+          });
+        } catch (err) {
+          console.warn('Không gửi được tin nhắn:', err);
+        }
+      } else {
+        renderChatMessages([{ name: state.name, robe: state.robe, text }]);
+      }
+    });
+
+    // Các nút hành động: Gõ mõ, Thắp hương, Xin xăm, Thả đèn
+    document.getElementById('btnMokugyo').addEventListener('click', () => {
+      playMokugyoSound();
+      addMerit(1, '+1 Công đức (Gõ mõ)');
+    });
+
+    document.getElementById('btnIncense').addEventListener('click', () => {
+      playBellSound(528, 1.5);
+      incensedAt = Date.now();
+      for (let i = 0; i < 10; i++) {
+        smokeParticles.push({
+          x: AREAS.hall.incenseX + (Math.random() - 0.5) * 18,
+          y: AREAS.hall.incenseY - 10,
+          vx: (Math.random() - 0.5) * 0.5,
+          vy: -1.1 - Math.random() * 0.6,
+          r: 5 + Math.random() * 4,
+          alpha: 0.7
+        });
+      }
+      addMerit(2, '+2 Công đức (Thắp hương)', AREAS.hall.incenseX, AREAS.hall.incenseY - 30);
+      showToast('Đã thành tâm thắp nén hương thơm 🙏');
+    });
+
+    document.getElementById('btnFortune').addEventListener('click', () => {
+      document.getElementById('fortuneModal').classList.remove('hidden');
+      document.getElementById('fortuneShaking').classList.remove('hidden');
+      document.getElementById('fortuneResult').classList.add('hidden');
+      document.getElementById('tubeIcon').classList.remove('shake-tube');
+    });
+    document.getElementById('btnCloseFortune').addEventListener('click', () => {
+      document.getElementById('fortuneModal').classList.add('hidden');
+    });
+    document.getElementById('btnDoShake').addEventListener('click', () => {
+      const tube = document.getElementById('tubeIcon');
+      const hint = document.getElementById('fortuneHint');
+      tube.classList.add('shake-tube');
+      hint.textContent = 'Đang gieo quẻ...';
+      playMokugyoSound();
+      setTimeout(() => {
+        tube.classList.remove('shake-tube');
+        playBellSound(660, 1.4);
+        const f = FORTUNES[Math.floor(Math.random() * FORTUNES.length)];
+        document.getElementById('fortuneRank').textContent = f.rank;
+        document.getElementById('fortuneTitle').textContent = f.title;
+        document.getElementById('fortunePoem').textContent = f.poem;
+        document.getElementById('fortuneMeaning').textContent = f.meaning;
+        document.getElementById('fortuneShaking').classList.add('hidden');
+        document.getElementById('fortuneResult').classList.remove('hidden');
+        addMerit(1, '+1 Công đức (Xin xăm)');
+      }, 1100);
+    });
+
+    document.getElementById('btnWish').addEventListener('click', () => {
+      document.getElementById('wishModal').classList.remove('hidden');
+    });
+    document.getElementById('btnCancelWish').addEventListener('click', () => {
+      document.getElementById('wishModal').classList.add('hidden');
+    });
+    document.querySelectorAll('.wish-type-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.wishType = btn.dataset.wishtype;
+        document.querySelectorAll('.wish-type-btn').forEach(b => {
+          b.classList.remove('border-[#d4af37]');
+          b.classList.add('border-transparent');
+        });
+        btn.classList.remove('border-transparent');
+        btn.classList.add('border-[#d4af37]');
+      });
+    });
+    document.getElementById('btnSubmitWish').addEventListener('click', async () => {
+      const text = document.getElementById('wishInput').value.trim();
+      if (!text) {
+        showToast('Hãy viết điều ước của bạn trước nhé!');
+        return;
+      }
+      document.getElementById('wishInput').value = '';
+      document.getElementById('wishModal').classList.add('hidden');
+
+      let wx, wy;
+      if (state.wishType === 'lantern') {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 0.25 + Math.random() * 0.6;
+        wx = AREAS.pond.x + Math.cos(ang) * AREAS.pond.rx * rad;
+        wy = AREAS.pond.y + Math.sin(ang) * AREAS.pond.ry * rad;
+      } else {
+        wx = AREAS.tree.x + (Math.random() - 0.5) * 110;
+        wy = AREAS.tree.y - 40 - Math.random() * 65;
+      }
+
+      const newWish = {
+        type: state.wishType,
+        text,
+        author: state.name,
+        x: Math.round(wx),
+        y: Math.round(wy),
+        createdAt: Date.now()
+      };
+      wishes.unshift(newWish);
+      if (db && user) {
+        try {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'wishes'), newWish);
+        } catch (err) {
+          console.warn('Không lưu được điều ước:', err);
+        }
+      }
+      playBellSound(587.33, 1.8);
+      addMerit(3, '+3 Công đức (Điều ước)', wx, wy - 20);
+      showToast('Điều ước của bạn đã được gửi đi 🪷');
+    });
+
+    document.getElementById('btnCloseWishPopup').addEventListener('click', () => {
+      document.getElementById('wishPopup').classList.add('hidden');
+    });
+
+    // =========================================================================
+    // 5. VẼ CANVAS SÂN CHÙA 2D & DI CHUYỂN NHÂN VẬT
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let viewScale = 1;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      viewScale = Math.min(w / WORLD_WIDTH, h / WORLD_HEIGHT);
+      if (w < 640) viewScale = Math.max(viewScale, 0.58);
+      offsetX = (w - WORLD_WIDTH * viewScale) / 2;
+      offsetY = (h - WORLD_HEIGHT * viewScale) / 2;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+      state.keys[e.key.toLowerCase()] = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      state.keys[e.key.toLowerCase()] = false;
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!state.joined) return;
+      const wx = (e.clientX - offsetX) / viewScale;
+      const wy = (e.clientY - offsetY) / viewScale;
+
+      // Kiểm tra nếu click trúng hoa đăng hoặc thẻ điều ước
+      const hitWish = wishes.find(w => Math.hypot(w.x - wx, w.y - wy) < 18);
+      if (hitWish) {
+        document.getElementById('wishPopupHeader').textContent = `${hitWish.type === 'lantern' ? '🪷 Hoa đăng' : '🎀 Điều ước'} của ${hitWish.author || 'Ẩn danh'}`;
+        document.getElementById('wishPopupText').textContent = `"${hitWish.text}"`;
+        document.getElementById('wishPopup').classList.remove('hidden');
+        return;
+      }
+      document.getElementById('wishPopup').classList.add('hidden');
+      state.targetX = Math.max(60, Math.min(WORLD_WIDTH - 60, wx));
+      state.targetY = Math.max(255, Math.min(WORLD_HEIGHT - 55, wy));
+    });
+
+    function updatePlayer() {
+      if (!state.joined) return;
+      let moveX = 0, moveY = 0;
+      if (state.keys['arrowleft'] || state.keys['a']) moveX -= 1;
+      if (state.keys['arrowright'] || state.keys['d']) moveX += 1;
+      if (state.keys['arrowup'] || state.keys['w']) moveY -= 1;
+      if (state.keys['arrowdown'] || state.keys['s']) moveY += 1;
+
+      const speed = 3.2;
+      if (moveX !== 0 || moveY !== 0) {
+        const len = Math.hypot(moveX, moveY);
+        state.x += (moveX / len) * speed;
+        state.y += (moveY / len) * speed;
+        state.targetX = state.x;
+        state.targetY = state.y;
+        syncPlayerState(false);
+      } else {
+        const dx = state.targetX - state.x;
+        const dy = state.targetY - state.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 3) {
+          state.x += (dx / dist) * speed;
+          state.y += (dy / dist) * speed;
+          syncPlayerState(false);
+        }
+      }
+      state.x = Math.max(60, Math.min(WORLD_WIDTH - 60, state.x));
+      state.y = Math.max(255, Math.min(WORLD_HEIGHT - 55, state.y));
+    }
+
+    function drawTempleGround() {
+      // Nền sân gạch Bát Tràng ấm áp
+      ctx.fillStyle = '#ead9bc';
+      ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+      // Lối đi đá chính giữa từ cổng lên chánh điện
+      ctx.fillStyle = '#d7c3a1';
+      roundRect(ctx, 520, 220, 160, 520, 18);
+      ctx.fill();
+      ctx.strokeStyle = '#c2a67a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Viền tường chùa nhẹ
+      ctx.strokeStyle = '#b9935a';
+      ctx.lineWidth = 10;
+      roundRect(ctx, 20, 20, WORLD_WIDTH - 40, WORLD_HEIGHT - 40, 28);
+      ctx.stroke();
+    }
+
+    function drawMainHall(t) {
+      const cx = AREAS.hall.x;
+      // Nền chánh điện
+      ctx.fillStyle = '#8b3a2b';
+      roundRect(ctx, cx - 220, 70, 440, 145, 16);
+      ctx.fill();
+      ctx.strokeStyle = '#d4af37';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Mái ngói cong vàng nâu
+      ctx.fillStyle = '#6b261a';
+      ctx.beginPath();
+      ctx.moveTo(cx - 260, 120);
+      ctx.quadraticCurveTo(cx, 20, cx + 260, 120);
+      ctx.lineTo(cx + 225, 130);
+      ctx.quadraticCurveTo(cx, 48, cx - 225, 130);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#d4af37';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Biển hiệu Chánh Điện
+      ctx.fillStyle = '#4a1c13';
+      roundRect(ctx, cx - 95, 108, 190, 34, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#d4af37';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#ffd54f';
+      ctx.font = 'bold 16px "Be Vietnam Pro", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('ĐẠI HÙNG BẢO ĐIỆN', cx, 131);
+
+      // Lư hương đồng ở sân trước
+      const glow = (Date.now() - incensedAt < 1800) ? 0.45 : 0.12;
+      ctx.fillStyle = `rgba(255, 190, 90, ${glow})`;
+      ctx.beginPath();
+      ctx.arc(AREAS.hall.incenseX, AREAS.hall.incenseY - 8, 34 + Math.sin(t * 0.005) * 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#b8860b';
+      ctx.beginPath();
+      ctx.ellipse(AREAS.hall.incenseX, AREAS.hall.incenseY, 26, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#6f4e05';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#d4af37';
+      ctx.beginPath();
+      ctx.arc(AREAS.hall.incenseX, AREAS.hall.incenseY - 8, 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawLotusPond(t) {
+      // Bờ đá hồ hoa đăng
+      ctx.fillStyle = '#b69f7d';
+      ctx.beginPath();
+      ctx.ellipse(AREAS.pond.x, AREAS.pond.y, AREAS.pond.rx + 12, AREAS.pond.ry + 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Mặt nước xanh ngọc
+      ctx.fillStyle = '#4e918c';
+      ctx.beginPath();
+      ctx.ellipse(AREAS.pond.x, AREAS.pond.y, AREAS.pond.rx, AREAS.pond.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sóng gợn nhẹ
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 2;
+      const wave = Math.sin(t * 0.002) * 8;
+      ctx.beginPath();
+      ctx.ellipse(AREAS.pond.x, AREAS.pond.y, 110 + wave, 52 + wave * 0.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#5c2c16';
+      ctx.font = 'bold 13px "Be Vietnam Pro", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Hồ Hoa Đăng', AREAS.pond.x, AREAS.pond.y + AREAS.pond.ry + 28);
+    }
+
+    function drawBodhiTree(t) {
+      // Bệ đá dưới gốc cây
+      ctx.fillStyle = '#cbb082';
+      ctx.beginPath();
+      ctx.ellipse(AREAS.tree.x, AREAS.tree.y + 42, 62, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Thân cây nâu ấm
+      ctx.fillStyle = '#6f4a2e';
+      ctx.beginPath();
+      ctx.moveTo(AREAS.tree.x - 22, AREAS.tree.y + 45);
+      ctx.quadraticCurveTo(AREAS.tree.x - 10, AREAS.tree.y - 10, AREAS.tree.x - 16, AREAS.tree.y - 45);
+      ctx.lineTo(AREAS.tree.x + 16, AREAS.tree.y - 45);
+      ctx.quadraticCurveTo(AREAS.tree.x + 10, AREAS.tree.y - 10, AREAS.tree.x + 22, AREAS.tree.y + 45);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tán lá cây Bồ Đề xanh mát đung đưa nhẹ
+      const sway = Math.sin(t * 0.0015) * 3;
+      const leaves = [
+        { x: 0, y: -75, r: 62, c: '#3d7a47' },
+        { x: -45, y: -50, r: 48, c: '#488d52' },
+        { x: 45, y: -50, r: 48, c: '#488d52' },
+        { x: -20, y: -95, r: 44, c: '#549e5e' },
+        { x: 25, y: -92, r: 42, c: '#549e5e' }
+      ];
+      leaves.forEach(l => {
+        ctx.fillStyle = l.c;
+        ctx.beginPath();
+        ctx.arc(AREAS.tree.x + l.x + sway, AREAS.tree.y + l.y, l.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.fillStyle = '#5c2c16';
+      ctx.font = 'bold 13px "Be Vietnam Pro", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Cây Bồ Đề Ước Nguyện', AREAS.tree.x, AREAS.tree.y + 82);
+    }
+
+    function drawWishes(t) {
+      wishes.forEach((w, idx) => {
+        const bob = Math.sin(t * 0.003 + idx) * 2.5;
+        if (w.type === 'lantern') {
+          // Đèn hoa đăng phát sáng nhẹ trên mặt hồ
+          ctx.fillStyle = 'rgba(255, 210, 90, 0.28)';
+          ctx.beginPath();
+          ctx.arc(w.x, w.y + bob, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f28b82';
+          ctx.beginPath();
+          ctx.arc(w.x, w.y + bob, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff59d';
+          ctx.beginPath();
+          ctx.arc(w.x, w.y + bob, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Dải lụa đỏ điều ước treo trên cây Bồ Đề
+          ctx.fillStyle = '#c62828';
+          ctx.fillRect(w.x - 4, w.y + bob - 8, 8, 18);
+          ctx.fillStyle = '#ffd54f';
+          ctx.fillRect(w.x - 2, w.y + bob - 5, 4, 2);
+        }
+      });
+    }
+
+    function drawCharacter(p, isMe, t) {
+      const now = Date.now();
+      const robeColor = p.robe === 'brown' ? '#7c5333' : '#5b7f95';
+      const darkRobe = p.robe === 'brown' ? '#583920' : '#3d596b';
+
+      // Bóng đổ dưới chân
+      ctx.fillStyle = 'rgba(58, 31, 16, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 18, 14, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Thân áo chibi
+      ctx.fillStyle = robeColor;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 13, p.y + 16);
+      ctx.quadraticCurveTo(p.x - 12, p.y - 6, p.x, p.y - 8);
+      ctx.quadraticCurveTo(p.x + 12, p.y - 6, p.x + 13, p.y + 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = darkRobe;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Đầu dễ thương
+      ctx.fillStyle = '#ffe0bd';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 16, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#c89e76';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Mắt cười hiền hòa
+      ctx.fillStyle = '#3a1f10';
+      ctx.beginPath();
+      ctx.arc(p.x - 4, p.y - 16, 1.5, 0, Math.PI * 2);
+      ctx.arc(p.x + 4, p.y - 16, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tên pháp danh
+      ctx.font = isMe ? 'bold 12px "Be Vietnam Pro", sans-serif' : '600 11px "Be Vietnam Pro", sans-serif';
+      const tw = ctx.measureText(p.name).width;
+      ctx.fillStyle = isMe ? 'rgba(107, 38, 26, 0.85)' : 'rgba(255, 249, 236, 0.85)';
+      roundRect(ctx, p.x - tw / 2 - 6, p.y + 21, tw + 12, 18, 9);
+      ctx.fill();
+      ctx.fillStyle = isMe ? '#fff' : '#4a2614';
+      ctx.textAlign = 'center';
+      ctx.fillText(p.name, p.x, p.y + 34);
+
+      // Bong bóng chat nếu mới gửi trong vòng 6 giây
+      if (p.lastChat && p.lastChatAt && (now - p.lastChatAt) < 6000) {
+        ctx.font = '11px "Be Vietnam Pro", sans-serif';
+        const cw = Math.min(180, ctx.measureText(p.lastChat).width + 18);
+        ctx.fillStyle = 'rgba(255, 252, 244, 0.95)';
+        ctx.strokeStyle = '#c59b57';
+        ctx.lineWidth = 1.5;
+        roundRect(ctx, p.x - cw / 2, p.y - 58, cw, 24, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#4a2614';
+        ctx.fillText(p.lastChat.slice(0, 26) + (p.lastChat.length > 26 ? '…' : ''), p.x, p.y - 42);
+      }
+    }
+
+    function updateAndDrawSmoke() {
+      // Tạo khói hương bay đều đặn từ lư hương
+      if (Math.random() < 0.09) {
+        smokeParticles.push({
+          x: AREAS.hall.incenseX + (Math.random() - 0.5) * 14,
+          y: AREAS.hall.incenseY - 12,
+          vx: (Math.random() - 0.5) * 0.28,
+          vy: -0.6 - Math.random() * 0.4,
+          r: 4 + Math.random() * 3,
+          alpha: 0.45
+        });
+      }
+      for (let i = smokeParticles.length - 1; i >= 0; i--) {
+        const s = smokeParticles[i];
+        s.x += s.vx;
+        s.y += s.vy;
+        s.r += 0.08;
+        s.alpha -= 0.005;
+        if (s.alpha <= 0) {
+          smokeParticles.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = `rgba(255, 250, 240, ${s.alpha})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function updateAndDrawFloatingTexts() {
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const f = floatingTexts[i];
+        f.y += f.vy;
+        f.alpha -= 0.015;
+        if (f.alpha <= 0) {
+          floatingTexts.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = f.alpha;
+        ctx.font = 'bold 14px "Be Vietnam Pro", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#8b3a2b';
+        ctx.fillText(f.text, f.x, f.y);
+        ctx.restore();
+      }
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function gameLoop(t) {
+      updatePlayer();
+
+      // Xóa màn hình
+      ctx.fillStyle = '#e7d7b8';
+      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+      ctx.save();
+      ctx.translate(offsetX, offsetY);
+      ctx.scale(viewScale, viewScale);
+
+      drawTempleGround(t);
+      drawMainHall(t);
+      drawLotusPond(t);
+      drawBodhiTree(t);
+      drawWishes(t);
+      updateAndDrawSmoke();
+
+      // Sắp xếp nhân vật theo trục Y để tạo chiều sâu
+      const drawList = [];
+      otherPlayers.forEach(p => drawList.push({ data: p, isMe: false }));
+      if (state.joined) drawList.push({ data: state, isMe: true });
+      drawList.sort((a, b) => a.data.y - b.data.y);
+      drawList.forEach(item => drawCharacter(item.data, item.isMe, t));
+
+      updateAndDrawFloatingTexts();
+      ctx.restore();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Khởi động
+    window.onload = async function () {
+      loadYouTubeAPI();
+      await initFirebase();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
